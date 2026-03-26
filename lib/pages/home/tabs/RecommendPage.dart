@@ -1,7 +1,6 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
+import '../../services/network_service.dart';
+import '../../services/network_exception.dart';
 
 class RecommendPage extends StatefulWidget {
   const RecommendPage({super.key});
@@ -109,46 +108,82 @@ class _RecommendPageState extends State<RecommendPage> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      child: Wrap(
+      child: Column(
         children: [
-          ElevatedButton(onPressed: _alertDailog, child: Text("AlertDaiLog")),
-          ElevatedButton(onPressed: _simpleDialog, child: Text("SimpleDialog")),
-          ElevatedButton(
-              onPressed: showListDialog, child: Text("showListDialog")),
-          ElevatedButton(
-              onPressed: () {
-                request();
-              },
-              child: Text("发送网络")),
+          Wrap(
+            children: [
+              ElevatedButton(onPressed: _alertDailog, child: Text("AlertDaiLog")),
+              ElevatedButton(onPressed: _simpleDialog, child: Text("SimpleDialog")),
+              ElevatedButton(
+                  onPressed: showListDialog, child: Text("showListDialog")),
+              ElevatedButton(
+                  onPressed: _loading ? null : request,
+                  child: Text("发送网络")),
+            ],
+          ),
+          // 显示加载状态
+          if (_loading) const Padding(
+            padding: EdgeInsets.all(16.0),
+            child: CircularProgressIndicator(),
+          ),
+          // 显示错误信息
+          if (_errorMessage != null) Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Text(
+              _errorMessage!,
+              style: const TextStyle(color: Colors.red),
+            ),
+          ),
+          // 显示响应内容（只显示前200字符）
+          if (_responseContent != null) Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16.0),
+              child: Text(
+                _responseContent!.length > 200 
+                    ? '${_responseContent!.substring(0, 200)}...' 
+                    : _responseContent!,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
   bool _loading = false;
+  String? _responseContent;
+  String? _errorMessage;
+
+  final NetworkService _networkService = NetworkService();
 
   request() async {
     setState(() {
       _loading = true;
+      _errorMessage = null;
+      _responseContent = null;
     });
-    try {
-      HttpClient httpClient = HttpClient();
-      httpClient.connectionTimeout = Duration(seconds: 5);
-      httpClient.idleTimeout = Duration(seconds: 10);
-      HttpClientRequest request =
-          await httpClient.getUrl(Uri.parse("https://www.baidu.com"));
 
-      request.headers.add(
-        "user-agent",
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 10_3_1 like Mac OS X) AppleWebKit/603.1.30 (KHTML, like Gecko) Version/10.0 Mobile/14E304 Safari/602.1",
+    try {
+      // 使用新的网络服务
+      final content = await _networkService.get(
+        "https://www.baidu.com",
       );
-      HttpClientResponse response = await request.close();
-      String content = await response.transform(utf8.decoder).join();
-      print(response.statusCode);
+      setState(() {
+        _responseContent = content;
+      });
       print(content);
-      httpClient.close();
+    } on NetworkException catch (e) {
+      // 统一的异常处理
+      setState(() {
+        _errorMessage = e.message;
+      });
+      print('网络错误: ${e.message}');
     } catch (e) {
-      print(e);
+      setState(() {
+        _errorMessage = '未知错误: $e';
+      });
+      print('未知错误: $e');
     } finally {
       setState(() {
         _loading = false;
